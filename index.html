@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gravity Merge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --grid-color: #16213e;
+            --text-color: #fff;
+            --shadow-color: #00ffc8;
+            --font-family: 'Press Start 2P', cursive;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background-color: var(--grid-color);
+            border-radius: 15px;
+            box-shadow: 0 0 25px var(--shadow-color);
+            width: 100%;
+            max-width: 600px;
+        }
+
+        h1 {
+            font-size: 2em;
+            text-shadow: 2px 2px 5px var(--shadow-color);
+            margin-bottom: 20px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            padding: 8px;
+            background-color: #10182b;
+            border-radius: 10px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+            position: relative;
+            overflow: hidden; /* This is key for tiles to "fall" from above */
+        }
+        
+        .cell-wrapper {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            position: relative;
+        }
+
+        .cell {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2em;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            user-select: none;
+            box-sizing: border-box;
+            transition: transform 0.3s ease-out, opacity 0.3s ease-in-out;
+            z-index: 10;
+        }
+        
+        .cell:hover {
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+        }
+
+        .cell.merging {
+            opacity: 0;
+            transform: scale(0.5);
+        }
+        
+        /* Styles for newly created cells that fall from above */
+        .cell.new {
+            animation: fall-in 0.5s ease-out forwards;
+            opacity: 0;
+        }
+        
+        @keyframes fall-in {
+            0% { transform: translateY(-100px) scale(0.5); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* Number-specific styles for different colors */
+        .num-1 { background-color: #3b5998; color: white; }
+        .num-2 { background-color: #00bcd4; color: white; }
+        .num-3 { background-color: #4caf50; color: white; }
+        .num-4 { background-color: #ff9800; color: white; }
+        .num-5 { background-color: #e91e63; color: white; }
+        .num-6 { background-color: #9c27b0; color: white; }
+        .num-7 { background-color: #673ab7; color: white; }
+        .num-8 { background-color: #2196f3; color: white; }
+        .num-9 { background-color: #ff5722; color: white; }
+        .num-10 { background-color: #8bc34a; color: white; }
+        .num-11 { background-color: #03a9f4; color: white; }
+        .num-12 { background-color: #cddc39; color: black; }
+        .num-13 { background-color: #f44336; color: white; }
+        
+        .score-display {
+            margin-top: 20px;
+            font-size: 1.2em;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.5);
+        }
+
+        .instructions {
+            margin-top: 15px;
+            font-size: 0.7em;
+            color: #ccc;
+            line-height: 1.5;
+        }
+
+        .new-game-button {
+            background-color: var(--shadow-color);
+            border: none;
+            padding: 10px 20px;
+            margin-top: 20px;
+            border-radius: 8px;
+            font-family: var(--font-family);
+            font-size: 0.8em;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #00966a;
+            color: var(--bg-color);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        
+        .new-game-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 3px 0 #00966a;
+        }
+
+        /* Custom message box for alerts */
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(22, 33, 62, 0.95);
+            border: 2px solid var(--text-color);
+            border-radius: 10px;
+            padding: 20px;
+            z-index: 100;
+            text-align: center;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .message-box h2 {
+            margin: 0;
+            color: var(--shadow-color);
+        }
+        
+        .message-box p {
+            margin: 0;
+            font-size: 0.8em;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1>Gravity Merge</h1>
+        <div class="score-display">Score: <span id="score">0</span></div>
+        <div class="game-board" id="game-board"></div>
+        <button id="new-game-btn" class="new-game-button">Shuffle Board</button>
+        <div class="instructions">
+            Click on a number that's part of a group of 3 or more to merge them!
+        </div>
+    </div>
+    
+    <!-- Custom message box for alerts -->
+    <div id="messageBox" class="message-box">
+        <h2 id="messageTitle"></h2>
+        <p id="messageText"></p>
+        <button id="messageButton" class="new-game-button">OK</button>
+    </div>
+
+    <script>
+        // Game constants and variables
+        const boardSize = 8;
+        const gameBoard = document.getElementById('game-board');
+        const scoreDisplay = document.getElementById('score');
+        const newGameBtn = document.getElementById('new-game-btn');
+        const messageBox = document.getElementById('messageBox');
+        const messageTitle = document.getElementById('messageTitle');
+        const messageText = document.getElementById('messageText');
+        const messageButton = document.getElementById('messageButton');
+
+        let grid = [];
+        let score = 0;
+        const startingNumbers = [1, 2, 3, 4, 5];
+        let isProcessingMove = false;
+        
+        // A simple sleep function to wait for animations
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Function to show a custom message box
+        function showMessage(title, text, buttonText = "OK") {
+            messageTitle.textContent = title;
+            messageText.innerHTML = text;
+            messageButton.textContent = buttonText;
+            messageBox.style.display = 'flex';
+        }
+
+        // Function to hide the message box
+        function hideMessage() {
+            messageBox.style.display = 'none';
+        }
+
+        // Function to generate a valid board without any initial matches
+        function generateValidBoard() {
+            let tempGrid = [];
+            for (let i = 0; i < boardSize; i++) {
+                tempGrid[i] = [];
+                for (let j = 0; j < boardSize; j++) {
+                    let value;
+                    do {
+                        value = startingNumbers[Math.floor(Math.random() * startingNumbers.length)];
+                    } while (
+                        (j >= 2 && value === tempGrid[i][j - 1] && value === tempGrid[i][j - 2]) ||
+                        (i >= 2 && value === tempGrid[i - 1][j] && value === tempGrid[i - 2][j])
+                    );
+                    tempGrid[i][j] = value;
+                }
+            }
+            return tempGrid;
+        }
+
+        // Initialize the game grid
+        function initializeGrid() {
+            grid = generateValidBoard();
+            score = 0;
+            scoreDisplay.textContent = score;
+            renderGrid();
+        }
+
+        // Render the grid on the screen, creating new elements if they don't exist
+        function renderGrid() {
+            gameBoard.innerHTML = '';
+            gameBoard.style.gridTemplateColumns = `repeat(${boardSize}, 1fr)`;
+            
+            for (let i = 0; i < boardSize; i++) {
+                for (let j = 0; j < boardSize; j++) {
+                    const wrapper = document.createElement('div');
+                    wrapper.classList.add('cell-wrapper');
+                    const value = grid[i][j];
+                    if (value !== null) {
+                        const cell = document.createElement('div');
+                        cell.classList.add('cell', `num-${value}`);
+                        cell.textContent = value;
+                        cell.dataset.row = i;
+                        cell.dataset.col = j;
+                        cell.addEventListener('click', onCellClick);
+                        wrapper.appendChild(cell);
+                    }
+                    gameBoard.appendChild(wrapper);
+                }
+            }
+        }
+        
+        // Find all cells that match the clicked cell in a group of 3 or more
+        function findGroup(row, col) {
+            const value = grid[row][col];
+            if (value === null) return [];
+            
+            const matches = new Set();
+            const queue = [{r: row, c: col}];
+            matches.add(`${row}-${col}`);
+            
+            while(queue.length > 0) {
+                const {r, c} = queue.shift();
+                
+                const neighbors = [
+                    {dr: 0, dc: 1}, {dr: 0, dc: -1},
+                    {dr: 1, dc: 0}, {dr: -1, dc: 0}
+                ];
+                
+                for (const neighbor of neighbors) {
+                    const newR = r + neighbor.dr;
+                    const newC = c + neighbor.dc;
+                    
+                    if (newR >= 0 && newR < boardSize && newC >= 0 && newC < boardSize && grid[newR][newC] === value && !matches.has(`${newR}-${newC}`)) {
+                        matches.add(`${newR}-${newC}`);
+                        queue.push({r: newR, c: newC});
+                    }
+                }
+            }
+            // Ensure the group is at least 3 tiles
+            if (matches.size >= 3) {
+                return [...matches].map(pos => {
+                    const [r, c] = pos.split('-');
+                    return {row: parseInt(r), col: parseInt(c)};
+                });
+            }
+            return [];
+        }
+        
+        // Handle a cell click event
+        async function onCellClick(event) {
+            if (isProcessingMove) return;
+            isProcessingMove = true;
+            
+            const row = parseInt(event.target.dataset.row);
+            const col = parseInt(event.target.dataset.col);
+            
+            const matchedCells = findGroup(row, col);
+
+            if (matchedCells.length >= 3) {
+                await processMerge(matchedCells);
+            }
+            
+            isProcessingMove = false;
+        }
+        
+        // Merge cells with animation
+        async function processMerge(cells) {
+            const mergedValue = grid[cells[0].row][cells[0].col] + 1;
+            
+            // Animate cells fading out
+            cells.forEach(cellPos => {
+                const cellElement = gameBoard.children[cellPos.row * boardSize + cellPos.col].querySelector('.cell');
+                if(cellElement) cellElement.classList.add('merging');
+            });
+            await sleep(300); // Wait for fade-out animation
+            
+            // Clear cells and update score
+            let lastMergedCol = cells[cells.length - 1].col;
+            for (const cell of cells) {
+                grid[cell.row][cell.col] = null;
+                score += mergedValue * 10;
+            }
+            scoreDisplay.textContent = score;
+
+            await handleGravityAndRefill();
+            
+            // Place the new, higher number at the top of the column and animate its fall
+            const newCell = {row: 0, col: lastMergedCol, value: mergedValue};
+            grid[newCell.row][newCell.col] = newCell.value;
+
+            // Render the grid with the new state, but don't re-render the whole board to preserve animations
+            renderGridWithAnimations(newCell);
+        }
+
+        // Handles both gravity and refilling with new tiles falling from the top
+        async function handleGravityAndRefill() {
+            let moves = [];
+            let newTiles = [];
+            
+            // Find which tiles need to fall down
+            for (let j = 0; j < boardSize; j++) {
+                let emptySpaces = [];
+                for (let i = boardSize - 1; i >= 0; i--) {
+                    if (grid[i][j] === null) {
+                        emptySpaces.push(i);
+                    } else if (emptySpaces.length > 0) {
+                        let newRow = emptySpaces.shift();
+                        moves.push({ fromRow: i, toRow: newRow, col: j });
+                        grid[newRow][j] = grid[i][j];
+                        grid[i][j] = null;
+                        emptySpaces.push(i);
+                    }
+                }
+                
+                // Add new tiles to the top of the column
+                for (let i = 0; i < emptySpaces.length; i++) {
+                    const newRow = emptySpaces[i];
+                    const newValue = startingNumbers[Math.floor(Math.random() * startingNumbers.length)];
+                    newTiles.push({ row: newRow, col: j, value: newValue });
+                    grid[newRow][j] = newValue;
+                }
+            }
+
+            // Animate the tiles that are moving
+            moves.forEach(move => {
+                const cellElement = gameBoard.children[move.fromRow * boardSize + move.col].querySelector('.cell');
+                if (cellElement) {
+                    const cellHeight = gameBoard.children[0].offsetHeight + 4;
+                    cellElement.style.transform = `translateY(${(move.toRow - move.fromRow) * cellHeight}px)`;
+                }
+            });
+
+            await sleep(300); // Wait for the sliding animation to finish
+            renderGrid(); // Re-render the grid to its new state without animations
+        }
+
+        function renderGridWithAnimations(newTile) {
+            // Update the grid state
+            for(let i = 0; i < boardSize; i++) {
+                for(let j = 0; j < boardSize; j++) {
+                    const value = grid[i][j];
+                    const wrapper = gameBoard.children[i * boardSize + j];
+                    let cell = wrapper.querySelector('.cell');
+                    
+                    if (value !== null && !cell) {
+                        cell = document.createElement('div');
+                        cell.classList.add('cell', `num-${value}`);
+                        cell.textContent = value;
+                        cell.dataset.row = i;
+                        cell.dataset.col = j;
+                        cell.addEventListener('click', onCellClick);
+                        wrapper.appendChild(cell);
+                    } else if (value !== null && cell) {
+                        cell.className = `cell num-${value}`;
+                        cell.textContent = value;
+                        cell.style.transform = ''; // Reset transform for new cells
+                    } else if (value === null && cell) {
+                        wrapper.removeChild(cell);
+                    }
+                }
+            }
+            // Add the new tile animation
+            if (newTile) {
+                const cellElement = gameBoard.children[newTile.row * boardSize + newTile.col].querySelector('.cell');
+                if(cellElement) {
+                    cellElement.classList.add('new');
+                }
+            }
+            checkForPossibleMoves();
+        }
+
+        // Check if there are any possible moves left
+        function checkForPossibleMoves() {
+            for (let i = 0; i < boardSize; i++) {
+                for (let j = 0; j < boardSize; j++) {
+                    const matches = findGroup(i, j);
+                    if (matches.length >= 3) {
+                        return true;
+                    }
+                }
+            }
+            
+            // No moves available, shuffle the board
+            showMessage("No more moves!", "The board has no more possible merges. Click 'Shuffle' to try a new board.", "Shuffle");
+            return false;
+        }
+
+        // Event listener for the new game button
+        newGameBtn.addEventListener('click', () => {
+            initializeGrid();
+            hideMessage();
+        });
+        
+        messageButton.addEventListener('click', () => {
+            if (messageButton.textContent === "Shuffle") {
+                initializeGrid();
+            }
+            hideMessage();
+        });
+        
+        gameBoard.addEventListener('click', onCellClick);
+
+        // Initial setup
+        window.onload = initializeGrid;
+    </script>
+</body>
+</html>
